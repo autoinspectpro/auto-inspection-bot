@@ -3039,223 +3039,6 @@ def create_pdf(
                 )
 
     # =====================================================
-    # ПРОВЕРКА УГОНА И КРАЖИ
-    # =====================================================
-
-    story.append(
-        PageBreak()
-    )
-
-    story.append(
-        Paragraph(
-            "ПРОВЕРКА УГОНА И КРАЖИ АВТОМОБИЛЯ",
-            title_style
-        )
-    )
-
-    story.append(
-        Paragraph(
-            "Информация из полицейских и других баз данных о том, находится ли машина в розыске.",
-            subtitle_style
-        )
-    )
-
-    story.append(
-        Spacer(
-            1,
-            10 * mm
-        )
-    )
-
-    success_style = ParagraphStyle(
-        "TheftSuccess",
-        fontName="DejaVu",
-        fontSize=11,
-        leading=15,
-        textColor=colors.HexColor("#278553"),
-        alignment=TA_CENTER,
-    )
-
-    success_data = [
-        [
-            Paragraph(
-                "✓ Мы не нашли никаких записей о том, что транспортное средство числится в угоне.",
-                success_style
-            )
-        ]
-    ]
-
-    success_table = Table(
-        success_data,
-        colWidths=[
-            170 * mm
-        ]
-    )
-
-    success_table.setStyle(
-        TableStyle([
-            (
-                "BACKGROUND",
-                (0, 0),
-                (-1, -1),
-                colors.HexColor("#E8F5EE")
-            ),
-            (
-                "BOX",
-                (0, 0),
-                (-1, -1),
-                1.5,
-                colors.HexColor("#46BE82")
-            ),
-            (
-                "LEFTPADDING",
-                (0, 0),
-                (-1, -1),
-                15
-            ),
-            (
-                "RIGHTPADDING",
-                (0, 0),
-                (-1, -1),
-                15
-            ),
-            (
-                "TOPPADDING",
-                (0, 0),
-                (-1, -1),
-                14
-            ),
-            (
-                "BOTTOMPADDING",
-                (0, 0),
-                (-1, -1),
-                14
-            ),
-            (
-                "VALIGN",
-                (0, 0),
-                (-1, -1),
-                "MIDDLE"
-            ),
-        ])
-    )
-
-    story.append(
-        success_table
-    )
-
-    story.append(
-        Spacer(
-            1,
-            12 * mm
-        )
-    )
-
-    story.append(
-        Paragraph(
-            "Поиск записей о возможных угонах транспортного средства проводился в базах данных следующих стран:",
-            normal_style
-        )
-    )
-
-    story.append(
-        Spacer(
-            1,
-            8 * mm
-        )
-    )
-
-    countries = [
-        "Литва",
-        "Словения",
-        "Словакия",
-        "Чехия",
-        "Венгрия",
-        "Италия",
-        "Румыния",
-        "Германия",
-    ]
-
-    country_style = ParagraphStyle(
-        "CountryItem",
-        fontName="DejaVu",
-        fontSize=10,
-        leading=14,
-        textColor=colors.HexColor("#202426"),
-    )
-
-    country_rows = []
-    for i in range(0, len(countries), 3):
-        row = []
-        for j in range(3):
-            if i + j < len(countries):
-                row.append(
-                    Paragraph(
-                        f"✓ {countries[i + j]}",
-                        country_style
-                    )
-                )
-            else:
-                row.append("")
-        country_rows.append(row)
-
-    countries_table = Table(
-        country_rows,
-        colWidths=[
-            56 * mm,
-            56 * mm,
-            56 * mm
-        ]
-    )
-
-    countries_table.setStyle(
-        TableStyle([
-            (
-                "VALIGN",
-                (0, 0),
-                (-1, -1),
-                "MIDDLE"
-            ),
-            (
-                "LEFTPADDING",
-                (0, 0),
-                (-1, -1),
-                4
-            ),
-            (
-                "TOPPADDING",
-                (0, 0),
-                (-1, -1),
-                6
-            ),
-            (
-                "BOTTOMPADDING",
-                (0, 0),
-                (-1, -1),
-                6
-            ),
-        ])
-    )
-
-    story.append(
-        countries_table
-    )
-
-    story.append(
-        Spacer(
-            1,
-            15 * mm
-        )
-    )
-
-    story.append(
-        Paragraph(
-            "По результатам проверки автомобиль не числится в угоне и не находится под арестом.",
-            normal_style
-        )
-    )
-
-    # =====================================================
     # ФИНАЛ
     # =====================================================
 
@@ -4761,41 +4544,26 @@ async def report_date_handler(
         message.text or ""
     ).strip()
 
-    if not value:
-        await message.answer(
-            "Введите дату отчёта.\n\n"
-            "Формат: ДД.ММ.ГГГГ\n"
-            "Например: 08.12.2026"
+    try:
+
+        parsed_date = datetime.strptime(
+            value,
+            "%d.%m.%Y"
         )
-        return
 
-    parsed_date = None
-    formats = [
-        "%d.%m.%Y",
-        "%d/%m/%Y",
-        "%d-%m-%Y",
-        "%Y-%m-%d",
-        "%d.%m.%y",
-        "%d/%m/%y",
-    ]
-
-    for fmt in formats:
-        try:
-            parsed_date = datetime.strptime(value, fmt)
-            break
-        except ValueError:
-            continue
-
-    if parsed_date is None:
-        await message.answer(
-            "Не понял дату.\n\n"
-            "Введи в формате ДД.ММ.ГГГГ\n"
-            "Например: 08.12.2026"
+        report_date = parsed_date.strftime(
+            "%d.%m.%Y"
         )
-        return
 
-    # Нормализуем в ДД.ММ.ГГГГ
-    report_date = parsed_date.strftime("%d.%m.%Y")
+    except ValueError:
+
+        await message.answer(
+
+            "Неверный формат даты.\n\n"
+            "Введите: ДД.ММ.ГГГГ"
+        )
+
+        return
 
     await state.update_data(
         report_date=report_date

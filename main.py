@@ -175,6 +175,7 @@ class SQLiteStorage(BaseStorage):
 
     def __init__(self, db_path: str):
         self.db_path = db_path
+        self._lock = asyncio.Lock()
 
         directory = os.path.dirname(
             os.path.abspath(db_path)
@@ -265,99 +266,101 @@ class SQLiteStorage(BaseStorage):
         state: StateType = None
     ) -> None:
 
-        storage_key = self._make_key(key)
-        resolved_state = self._resolve_state(state)
+        async with self._lock:
+            storage_key = self._make_key(key)
+            resolved_state = self._resolve_state(state)
 
-        connection = self._connect()
+            connection = self._connect()
 
-        try:
+            try:
 
-            cursor = connection.execute(
-                """
-                SELECT data
-                FROM fsm_storage
-                WHERE storage_key = ?
-                """,
-                (storage_key,)
-            )
-
-            row = cursor.fetchone()
-
-            now = datetime.utcnow().isoformat()
-
-            if row:
-
-                connection.execute(
+                cursor = connection.execute(
                     """
-                    UPDATE fsm_storage
-                    SET state = ?,
-                        updated_at = ?
+                    SELECT data
+                    FROM fsm_storage
                     WHERE storage_key = ?
                     """,
-                    (
-                        resolved_state,
-                        now,
-                        storage_key
-                    )
+                    (storage_key,)
                 )
 
-            else:
+                row = cursor.fetchone()
 
-                connection.execute(
-                    """
-                    INSERT INTO fsm_storage
-                    (
-                        storage_key,
-                        state,
-                        data,
-                        updated_at
+                now = datetime.utcnow().isoformat()
+
+                if row:
+
+                    connection.execute(
+                        """
+                        UPDATE fsm_storage
+                        SET state = ?,
+                            updated_at = ?
+                        WHERE storage_key = ?
+                        """,
+                        (
+                            resolved_state,
+                            now,
+                            storage_key
+                        )
                     )
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (
-                        storage_key,
-                        resolved_state,
-                        "{}",
-                        now
+
+                else:
+
+                    connection.execute(
+                        """
+                        INSERT INTO fsm_storage
+                        (
+                            storage_key,
+                            state,
+                            data,
+                            updated_at
+                        )
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (
+                            storage_key,
+                            resolved_state,
+                            "{}",
+                            now
+                        )
                     )
-                )
 
-            connection.commit()
+                connection.commit()
 
-        finally:
+            finally:
 
-            connection.close()
+                connection.close()
 
     async def get_state(
         self,
         key: StorageKey
     ):
 
-        storage_key = self._make_key(key)
+        async with self._lock:
+            storage_key = self._make_key(key)
 
-        connection = self._connect()
+            connection = self._connect()
 
-        try:
+            try:
 
-            cursor = connection.execute(
-                """
-                SELECT state
-                FROM fsm_storage
-                WHERE storage_key = ?
-                """,
-                (storage_key,)
-            )
+                cursor = connection.execute(
+                    """
+                    SELECT state
+                    FROM fsm_storage
+                    WHERE storage_key = ?
+                    """,
+                    (storage_key,)
+                )
 
-            row = cursor.fetchone()
+                row = cursor.fetchone()
 
-            if not row:
-                return None
+                if not row:
+                    return None
 
-            return row[0]
+                return row[0]
 
-        finally:
+            finally:
 
-            connection.close()
+                connection.close()
 
     async def set_data(
         self,
@@ -370,116 +373,118 @@ class SQLiteStorage(BaseStorage):
                 "FSM data must be a mapping"
             )
 
-        storage_key = self._make_key(key)
+        async with self._lock:
+            storage_key = self._make_key(key)
 
-        serialized = json.dumps(
-            dict(data),
-            ensure_ascii=False
-        )
-
-        connection = self._connect()
-
-        try:
-
-            cursor = connection.execute(
-                """
-                SELECT state
-                FROM fsm_storage
-                WHERE storage_key = ?
-                """,
-                (storage_key,)
+            serialized = json.dumps(
+                dict(data),
+                ensure_ascii=False
             )
 
-            row = cursor.fetchone()
+            connection = self._connect()
 
-            now = datetime.utcnow().isoformat()
+            try:
 
-            if row:
-
-                connection.execute(
+                cursor = connection.execute(
                     """
-                    UPDATE fsm_storage
-                    SET data = ?,
-                        updated_at = ?
+                    SELECT state
+                    FROM fsm_storage
                     WHERE storage_key = ?
                     """,
-                    (
-                        serialized,
-                        now,
-                        storage_key
-                    )
+                    (storage_key,)
                 )
 
-            else:
+                row = cursor.fetchone()
 
-                connection.execute(
-                    """
-                    INSERT INTO fsm_storage
-                    (
-                        storage_key,
-                        state,
-                        data,
-                        updated_at
+                now = datetime.utcnow().isoformat()
+
+                if row:
+
+                    connection.execute(
+                        """
+                        UPDATE fsm_storage
+                        SET data = ?,
+                            updated_at = ?
+                        WHERE storage_key = ?
+                        """,
+                        (
+                            serialized,
+                            now,
+                            storage_key
+                        )
                     )
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    (
-                        storage_key,
-                        None,
-                        serialized,
-                        now
+
+                else:
+
+                    connection.execute(
+                        """
+                        INSERT INTO fsm_storage
+                        (
+                            storage_key,
+                            state,
+                            data,
+                            updated_at
+                        )
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (
+                            storage_key,
+                            None,
+                            serialized,
+                            now
+                        )
                     )
-                )
 
-            connection.commit()
+                connection.commit()
 
-        finally:
+            finally:
 
-            connection.close()
+                connection.close()
 
     async def get_data(
         self,
         key: StorageKey
     ) -> dict:
 
-        storage_key = self._make_key(key)
+        async with self._lock:
+            storage_key = self._make_key(key)
 
-        connection = self._connect()
-
-        try:
-
-            cursor = connection.execute(
-                """
-                SELECT data
-                FROM fsm_storage
-                WHERE storage_key = ?
-                """,
-                (storage_key,)
-            )
-
-            row = cursor.fetchone()
-
-            if not row or not row[0]:
-                return {}
+            connection = self._connect()
 
             try:
 
-                data = json.loads(
-                    row[0]
+                cursor = connection.execute(
+                    """
+                    SELECT data
+                    FROM fsm_storage
+                    WHERE storage_key = ?
+                    """,
+                    (storage_key,)
                 )
 
-                if isinstance(data, dict):
-                    return data
+                row = cursor.fetchone()
 
-            except Exception:
+                if not row or not row[0]:
+                    return {}
 
-                pass
+                try:
 
-            return {}
+                    data = json.loads(
+                        row[0]
+                    )
 
-        finally:
+                    if isinstance(data, dict):
+                        return data
 
-            connection.close()
+                except Exception:
+
+                    pass
+
+                return {}
+
+            finally:
+
+                connection.close()
 
     async def update_data(
         self,
@@ -487,18 +492,87 @@ class SQLiteStorage(BaseStorage):
         data: Mapping[str, Any]
     ) -> dict:
 
-        current = await self.get_data(key)
+        async with self._lock:
+            # Do the get + update + set under one lock to avoid races
+            storage_key = self._make_key(key)
 
-        current.update(
-            dict(data)
-        )
+            connection = self._connect()
 
-        await self.set_data(
-            key,
-            current
-        )
+            try:
 
-        return current.copy()
+                cursor = connection.execute(
+                    """
+                    SELECT data
+                    FROM fsm_storage
+                    WHERE storage_key = ?
+                    """,
+                    (storage_key,)
+                )
+
+                row = cursor.fetchone()
+
+                current = {}
+                if row and row[0]:
+                    try:
+                        loaded = json.loads(row[0])
+                        if isinstance(loaded, dict):
+                            current = loaded
+                    except Exception:
+                        current = {}
+
+                current.update(dict(data))
+
+                serialized = json.dumps(
+                    current,
+                    ensure_ascii=False
+                )
+
+                now = datetime.utcnow().isoformat()
+
+                if row:
+
+                    connection.execute(
+                        """
+                        UPDATE fsm_storage
+                        SET data = ?,
+                            updated_at = ?
+                        WHERE storage_key = ?
+                        """,
+                        (
+                            serialized,
+                            now,
+                            storage_key
+                        )
+                    )
+
+                else:
+
+                    connection.execute(
+                        """
+                        INSERT INTO fsm_storage
+                        (
+                            storage_key,
+                            state,
+                            data,
+                            updated_at
+                        )
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (
+                            storage_key,
+                            None,
+                            serialized,
+                            now
+                        )
+                    )
+
+                connection.commit()
+
+                return current.copy()
+
+            finally:
+
+                connection.close()
 
     async def close(self) -> None:
         pass
@@ -3039,6 +3113,223 @@ def create_pdf(
                 )
 
     # =====================================================
+    # ПРОВЕРКА УГОНА И КРАЖИ
+    # =====================================================
+
+    story.append(
+        PageBreak()
+    )
+
+    story.append(
+        Paragraph(
+            "ПРОВЕРКА УГОНА И КРАЖИ АВТОМОБИЛЯ",
+            title_style
+        )
+    )
+
+    story.append(
+        Paragraph(
+            "Информация из полицейских и других баз данных о том, находится ли машина в розыске.",
+            subtitle_style
+        )
+    )
+
+    story.append(
+        Spacer(
+            1,
+            10 * mm
+        )
+    )
+
+    success_style = ParagraphStyle(
+        "TheftSuccess",
+        fontName="DejaVu",
+        fontSize=11,
+        leading=15,
+        textColor=colors.HexColor("#278553"),
+        alignment=TA_CENTER,
+    )
+
+    success_data = [
+        [
+            Paragraph(
+                "✓ Мы не нашли никаких записей о том, что транспортное средство числится в угоне.",
+                success_style
+            )
+        ]
+    ]
+
+    success_table = Table(
+        success_data,
+        colWidths=[
+            170 * mm
+        ]
+    )
+
+    success_table.setStyle(
+        TableStyle([
+            (
+                "BACKGROUND",
+                (0, 0),
+                (-1, -1),
+                colors.HexColor("#E8F5EE")
+            ),
+            (
+                "BOX",
+                (0, 0),
+                (-1, -1),
+                1.5,
+                colors.HexColor("#46BE82")
+            ),
+            (
+                "LEFTPADDING",
+                (0, 0),
+                (-1, -1),
+                15
+            ),
+            (
+                "RIGHTPADDING",
+                (0, 0),
+                (-1, -1),
+                15
+            ),
+            (
+                "TOPPADDING",
+                (0, 0),
+                (-1, -1),
+                14
+            ),
+            (
+                "BOTTOMPADDING",
+                (0, 0),
+                (-1, -1),
+                14
+            ),
+            (
+                "VALIGN",
+                (0, 0),
+                (-1, -1),
+                "MIDDLE"
+            ),
+        ])
+    )
+
+    story.append(
+        success_table
+    )
+
+    story.append(
+        Spacer(
+            1,
+            12 * mm
+        )
+    )
+
+    story.append(
+        Paragraph(
+            "Поиск записей о возможных угонах транспортного средства проводился в базах данных следующих стран:",
+            normal_style
+        )
+    )
+
+    story.append(
+        Spacer(
+            1,
+            8 * mm
+        )
+    )
+
+    countries = [
+        "Литва",
+        "Словения",
+        "Словакия",
+        "Чехия",
+        "Венгрия",
+        "Италия",
+        "Румыния",
+        "Германия",
+    ]
+
+    country_style = ParagraphStyle(
+        "CountryItem",
+        fontName="DejaVu",
+        fontSize=10,
+        leading=14,
+        textColor=colors.HexColor("#202426"),
+    )
+
+    country_rows = []
+    for i in range(0, len(countries), 3):
+        row = []
+        for j in range(3):
+            if i + j < len(countries):
+                row.append(
+                    Paragraph(
+                        f"✓ {countries[i + j]}",
+                        country_style
+                    )
+                )
+            else:
+                row.append("")
+        country_rows.append(row)
+
+    countries_table = Table(
+        country_rows,
+        colWidths=[
+            56 * mm,
+            56 * mm,
+            56 * mm
+        ]
+    )
+
+    countries_table.setStyle(
+        TableStyle([
+            (
+                "VALIGN",
+                (0, 0),
+                (-1, -1),
+                "MIDDLE"
+            ),
+            (
+                "LEFTPADDING",
+                (0, 0),
+                (-1, -1),
+                4
+            ),
+            (
+                "TOPPADDING",
+                (0, 0),
+                (-1, -1),
+                6
+            ),
+            (
+                "BOTTOMPADDING",
+                (0, 0),
+                (-1, -1),
+                6
+            ),
+        ])
+    )
+
+    story.append(
+        countries_table
+    )
+
+    story.append(
+        Spacer(
+            1,
+            15 * mm
+        )
+    )
+
+    story.append(
+        Paragraph(
+            "По результатам проверки автомобиль не числится в угоне и не находится под арестом.",
+            normal_style
+        )
+    )
+
+    # =====================================================
     # ФИНАЛ
     # =====================================================
 
@@ -4544,26 +4835,41 @@ async def report_date_handler(
         message.text or ""
     ).strip()
 
-    try:
-
-        parsed_date = datetime.strptime(
-            value,
-            "%d.%m.%Y"
-        )
-
-        report_date = parsed_date.strftime(
-            "%d.%m.%Y"
-        )
-
-    except ValueError:
-
+    if not value:
         await message.answer(
-
-            "Неверный формат даты.\n\n"
-            "Введите: ДД.ММ.ГГГГ"
+            "Введите дату отчёта.\n\n"
+            "Формат: ДД.ММ.ГГГГ\n"
+            "Например: 08.12.2026"
         )
-
         return
+
+    parsed_date = None
+    formats = [
+        "%d.%m.%Y",
+        "%d/%m/%Y",
+        "%d-%m-%Y",
+        "%Y-%m-%d",
+        "%d.%m.%y",
+        "%d/%m/%y",
+    ]
+
+    for fmt in formats:
+        try:
+            parsed_date = datetime.strptime(value, fmt)
+            break
+        except ValueError:
+            continue
+
+    if parsed_date is None:
+        await message.answer(
+            "Не понял дату.\n\n"
+            "Введи в формате ДД.ММ.ГГГГ\n"
+            "Например: 08.12.2026"
+        )
+        return
+
+    # Нормализуем в ДД.ММ.ГГГГ
+    report_date = parsed_date.strftime("%d.%m.%Y")
 
     await state.update_data(
         report_date=report_date

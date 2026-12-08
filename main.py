@@ -4761,26 +4761,41 @@ async def report_date_handler(
         message.text or ""
     ).strip()
 
-    try:
-
-        parsed_date = datetime.strptime(
-            value,
-            "%d.%m.%Y"
-        )
-
-        report_date = parsed_date.strftime(
-            "%d.%m.%Y"
-        )
-
-    except ValueError:
-
+    if not value:
         await message.answer(
-
-            "Неверный формат даты.\n\n"
-            "Введите: ДД.ММ.ГГГГ"
+            "Введите дату отчёта.\n\n"
+            "Формат: ДД.ММ.ГГГГ\n"
+            "Например: 08.12.2026"
         )
-
         return
+
+    parsed_date = None
+    formats = [
+        "%d.%m.%Y",
+        "%d/%m/%Y",
+        "%d-%m-%Y",
+        "%Y-%m-%d",
+        "%d.%m.%y",
+        "%d/%m/%y",
+    ]
+
+    for fmt in formats:
+        try:
+            parsed_date = datetime.strptime(value, fmt)
+            break
+        except ValueError:
+            continue
+
+    if parsed_date is None:
+        await message.answer(
+            "Не понял дату.\n\n"
+            "Введи в формате ДД.ММ.ГГГГ\n"
+            "Например: 08.12.2026"
+        )
+        return
+
+    # Нормализуем в ДД.ММ.ГГГГ
+    report_date = parsed_date.strftime("%d.%m.%Y")
 
     await state.update_data(
         report_date=report_date
